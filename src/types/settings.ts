@@ -82,6 +82,7 @@ export interface Appearance {
 }
 
 export interface Shortcuts {
+  window: Record<string, { enabled?: boolean; keys?: string }>;
   openClipboard: string;
   openPreference: string;
   winV: boolean;

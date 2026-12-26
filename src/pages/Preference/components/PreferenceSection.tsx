@@ -14,6 +14,7 @@ import type {
   SettingValue,
 } from "../types/preferences";
 import { translatePreferenceSection } from "../utils/preferenceI18n";
+import PanelShortcutSettings from "./PanelShortcutSettings";
 import PreferenceCountTag from "./PreferenceCountTag";
 import PreferenceSettingRow from "./PreferenceSettingRow";
 import SourceAppRules from "./SourceAppRules";
@@ -57,6 +58,9 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
   } = props;
   const visual = resolveSectionVisual(section.id);
   const sourceAppsSettings = resolveSourceAppsSettings(section.settings);
+
+  if (section.id === "panelShortcuts")
+    return <PanelShortcutSettings shortcuts={settings.shortcuts.window} />;
 
   if (sourceAppsSettings) {
     return (

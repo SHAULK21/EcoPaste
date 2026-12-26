@@ -13,6 +13,7 @@ import { resumeGlobalShortcuts, suspendGlobalShortcuts } from "@/commands";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
+import { normalizePanelKeys } from "@/utils/panelShortcuts";
 import {
   buildShortcutFromEvent,
   buildShortcutPreviewFromEvent,
@@ -31,6 +32,7 @@ interface ShortcutRecorderProps {
   className?: string;
   conflicts?: readonly ShortcutRecorderConflict[];
   disabled?: boolean;
+  panel?: boolean;
   onChange?: (value: string) => void | Promise<void>;
   placeholder?: string;
   value?: string;
@@ -46,6 +48,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
     conflicts = [],
     disabled = false,
     onChange,
+    panel = false,
     placeholder,
     value = "",
   } = props;
@@ -81,7 +84,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   }, []);
 
   const displayValue = formatRecordedShortcut(draft);
-  const showClearIcon = draft !== "" && !recording && !disabled;
+  const showClearIcon = !panel && draft !== "" && !recording && !disabled;
   const inputPlaceholder = recording
     ? t("shortcutRecorder.press")
     : draft
@@ -119,12 +122,13 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
    * 判断当前录入值是否和调用方传入的其它快捷键冲突。
    */
   const findShortcutConflict = (nextValue: string) => {
-    const normalizedNextValue = normalizeShortcutValue(nextValue);
+    const normalize = panel ? normalizePanelKeys : normalizeShortcutValue;
+    const normalizedNextValue = normalize(nextValue);
     if (!normalizedNextValue) return null;
 
     return (
       conflicts.find((conflict) => {
-        return normalizeShortcutValue(conflict.value) === normalizedNextValue;
+        return normalize(conflict.value) === normalizedNextValue;
       }) ?? null
     );
   };
@@ -217,7 +221,9 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
     if (!recordingRef.current) return;
 
     const draftValue = draftValueRef.current;
-    const nextValue = isRecordableShortcut(draftValue) ? draftValue : value;
+    const nextValue = isRecordableShortcut(draftValue, panel)
+      ? draftValue
+      : value;
     const conflict = findShortcutConflict(nextValue);
     if (conflict) {
       resetConflictedDraft(conflict, nextValue);
@@ -247,7 +253,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
       await suspendPromiseRef.current;
     }
 
-    if (isClearKey(event)) {
+    if (!panel && isClearKey(event)) {
       await clearShortcut();
 
       return;
@@ -265,9 +271,9 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
 
     setDraftValue(previewValue);
 
-    const nextValue = buildShortcutFromEvent(event);
+    const nextValue = buildShortcutFromEvent(event, panel);
     if (!nextValue) return;
-    if (!isRecordableShortcut(nextValue)) return;
+    if (!isRecordableShortcut(nextValue, panel)) return;
     const conflict = findShortcutConflict(nextValue);
     if (conflict) {
       resetConflictedDraft(conflict, nextValue);

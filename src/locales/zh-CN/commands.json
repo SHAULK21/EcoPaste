@@ -1,4 +1,9 @@
 {
+  "causes": {
+    "backupPasswordRequired": "请输入备份密码",
+    "backupUnsupportedVersion": "不支持此 EcoPaste 备份版本",
+    "backupWrongPassword": "备份密码不正确或文件已损坏"
+  },
   "clearConfirm": {
     "content": "清空后无法恢复，确定删除符合下方选项的剪贴板历史吗？",
     "deleteFavorites": "删除收藏记录",

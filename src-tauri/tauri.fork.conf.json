@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "useLocalToolsDir": true
+  },
+  "identifier": "io.github.shaulk21.ecopaste-rust",
+  "productName": "EcoPaste Rust",
+  "version": "2.3.0-rust.1"
+}

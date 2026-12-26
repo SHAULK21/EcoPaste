@@ -1,28 +1,23 @@
 import { useEventListener, useLatest } from "ahooks";
 import { TAURI_EVENT } from "@/constants/events";
+import { settingsState } from "@/stores/settings";
 import { isWinClipboardWindow } from "@/utils/is";
+import { panelAction } from "@/utils/panelShortcuts";
 import { useTauriListen } from "./useTauriListen";
 
 type KeyboardEventType = "keydown" | "keyup";
 
 const EDITABLE_GLOBAL_KEYBOARD_ATTRIBUTE = "data-allow-global-keyboard";
 const EDITABLE_GLOBAL_KEYBOARD_SELECTOR = `[${EDITABLE_GLOBAL_KEYBOARD_ATTRIBUTE}="true"]`;
-const EDITABLE_GLOBAL_HANDOFF_KEYS = new Set([
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "Control",
-  "Enter",
-  "Escape",
-  "Tab",
-]);
 
 interface NavEventPayload {
   code?: string;
   type: KeyboardEventType;
   key: string;
   ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+  repeat?: boolean;
   shiftKey?: boolean;
 }
 
@@ -40,11 +35,15 @@ export const useKeyboardEvent = (
   const handlerRef = useLatest(handler);
 
   const handleBrowserEvent = (event: KeyboardEvent) => {
-    if (isWindowsClipboardWindow) {
-      const editableTarget = findEditableElement(event.target);
-      if (editableTarget) {
-        if (!shouldHandoffEditableKeyboard(editableTarget, event)) return;
-
+    if (event.isComposing || event.key === "Process") return;
+    const editableTarget = findEditableElement(event.target);
+    if (editableTarget) {
+      const action = panelAction(event, settingsState.shortcuts.window);
+      if (!shouldHandoffEditableKeyboard(editableTarget, event, action)) return;
+      if (
+        isWindowsClipboardWindow &&
+        (action === "paste" || action === "pasteNth")
+      ) {
         editableTarget.blur();
       }
     }
@@ -56,11 +55,14 @@ export const useKeyboardEvent = (
 
   useTauriListen<NavEventPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
     if (!isWindowsClipboardWindow) return;
-    if (shouldUseNativeEditableKeyboard(document.activeElement)) return;
-
     const { type: payloadType, ...rest } = event.payload;
 
     if (payloadType !== type || !rest.key) return;
+    if (
+      findEditableElement(document.activeElement) &&
+      !(payloadType === "keyup" && rest.code === "Space")
+    )
+      return;
 
     handlerRef.current(
       new KeyboardEvent(payloadType, { cancelable: true, ...rest }),
@@ -86,16 +88,37 @@ function findEditableElement(target: EventTarget | null): HTMLElement | null {
   return null;
 }
 
-function shouldUseNativeEditableKeyboard(target: EventTarget | null) {
-  return findEditableElement(target) !== null;
-}
-
 function shouldHandoffEditableKeyboard(
   target: HTMLElement,
   event: KeyboardEvent,
+  action: string | undefined,
 ) {
-  if (event.type !== "keydown") return false;
   if (!target.closest(EDITABLE_GLOBAL_KEYBOARD_SELECTOR)) return false;
+  if (event.type === "keyup")
+    return event.code === "Space" || event.key === "Control";
 
-  return EDITABLE_GLOBAL_HANDOFF_KEYS.has(event.key);
+  if (
+    target instanceof HTMLInputElement &&
+    target.selectionStart !== target.selectionEnd &&
+    action === "copy"
+  )
+    return false;
+  if (
+    action === "paste" &&
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === "v"
+  )
+    return false;
+  if (action === "delete" && ["Backspace", "Delete"].includes(event.key)) {
+    return target instanceof HTMLInputElement && target.value === "";
+  }
+  if (action === "preview")
+    return target instanceof HTMLInputElement && target.value === "";
+  if (
+    ["jumpFirst", "jumpLast"].includes(action ?? "") &&
+    !event.ctrlKey &&
+    !event.metaKey
+  )
+    return false;
+  return action !== void 0;
 }

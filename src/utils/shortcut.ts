@@ -185,6 +185,10 @@ export const resolveShortcutEventKey = (
     };
   }
 
+  if (/^[a-z0-9]$/i.test(key) && (code === "" || code === key)) {
+    return { eventKey: key, shortcutKey: key.toUpperCase() };
+  }
+
   if (isShortcutFunctionKey(key)) {
     return {
       eventKey: key,
@@ -192,7 +196,14 @@ export const resolveShortcutEventKey = (
     };
   }
 
-  const namedKey = NAMED_SHORTCUT_KEY[code] ?? NAMED_SHORTCUT_KEY[key];
+  const namedKey =
+    NAMED_SHORTCUT_KEY[code] ??
+    NAMED_SHORTCUT_KEY[key] ??
+    (key.length === 1 && "-=[]\\;' ,./`".includes(key)
+      ? key === " "
+        ? "Space"
+        : key
+      : null);
   if (!namedKey) return null;
 
   return {
@@ -206,6 +217,7 @@ export const resolveShortcutEventKey = (
  */
 export const buildShortcutFromEvent = (
   event: KeyboardEvent | ReactKeyboardEvent,
+  panel = false,
 ) => {
   const primaryKey = resolveShortcutEventKey(event);
 
@@ -218,7 +230,10 @@ export const buildShortcutFromEvent = (
   const modifiers = resolvePressedShortcutModifiers(event, primaryKey);
   const shortcutKeys = [...modifiers, primaryKey.shortcutKey];
 
-  if (isShortcutFunctionKey(primaryKey.shortcutKey)) {
+  if (
+    isShortcutFunctionKey(primaryKey.shortcutKey) ||
+    (panel && isPanelStandalone(primaryKey.shortcutKey))
+  ) {
     return shortcutKeys.join("+");
   }
 
@@ -258,7 +273,26 @@ export const formatRecordedShortcut = (value: string) => {
 /**
  * 判断录入结果是否满足全局快捷键的最低可用组合要求。
  */
-export const isRecordableShortcut = (value: string) => {
+const isPanelStandalone = (key: string) => {
+  return [
+    "Enter",
+    "Space",
+    "Delete",
+    "Backspace",
+    "Tab",
+    "Escape",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+  ].includes(key);
+};
+
+export const isRecordableShortcut = (value: string, panel = false) => {
   if (!value) return false;
 
   const parts = value.split("+");
@@ -266,11 +300,17 @@ export const isRecordableShortcut = (value: string) => {
 
   if (!primaryKey) return false;
 
-  if (isShortcutFunctionKey(primaryKey)) {
+  if (
+    isShortcutFunctionKey(primaryKey) ||
+    (panel && parts.length === 1 && isPanelStandalone(primaryKey))
+  ) {
     return true;
   }
 
-  return parts.length > 1;
+  return (
+    parts.length > 1 &&
+    (!panel || parts.slice(0, -1).some((key) => key !== "Shift"))
+  );
 };
 
 /**

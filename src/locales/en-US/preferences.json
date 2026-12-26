@@ -49,6 +49,33 @@
       "plain": "Plain backup recognized."
     }
   },
+  "panelShortcuts": {
+    "actions": {
+      "close": "Close panel or preview",
+      "copy": "Copy",
+      "copyPlain": "Copy as plain text",
+      "delete": "Delete item",
+      "favorite": "Toggle favorite",
+      "jumpFirst": "Go to first item",
+      "jumpLast": "Go to last item",
+      "moveDown": "Select next item",
+      "moveUp": "Select previous item",
+      "newGroup": "New group",
+      "note": "Edit note",
+      "open": "Open link or file location",
+      "pageDown": "Page down",
+      "pageUp": "Page up",
+      "paste": "Paste",
+      "pasteNth": "Paste by number",
+      "pin": "Pin or unpin item",
+      "pinWindow": "Pin or unpin panel",
+      "preview": "Preview",
+      "search": "Focus search",
+      "shortcutHelp": "Show shortcuts"
+    },
+    "description": "Choose which shortcuts are active. Click an editable shortcut to record a new combination.",
+    "reserved": "Reserved panel key"
+  },
   "schema": {
     "captureKinds": {
       "files": "Files and Folders",
@@ -113,6 +140,9 @@
       },
       "organizing": {
         "title": "Favorites & Notes"
+      },
+      "panelShortcuts": {
+        "title": "Panel shortcuts"
       },
       "paste": {
         "title": "Paste Behavior"

@@ -56,6 +56,12 @@ impl SettingsStore {
         self.current.read().expect("settings poisoned").clone()
     }
 
+    #[cfg(target_os = "windows")]
+    pub fn accepts_panel_chord(&self, chord: &str) -> bool {
+        let settings = self.current.read().expect("settings poisoned");
+        super::panel_accepts_chord(&settings.shortcuts.window, chord)
+    }
+
     /// 恢复默认设置并落盘，返回新的完整快照。
     pub fn reset(&self) -> Result<Settings> {
         let next = default_settings_with_system_locale();
@@ -69,27 +75,16 @@ impl SettingsStore {
     /// 用 JSON patch 深度合并到当前设置，落盘后返回新快照。
     /// patch 必须是 object；非 object 视为「整个替换」语义不友好，直接报错。
     pub fn update(&self, patch: serde_json::Value) -> Result<Settings> {
-        if !patch.is_object() {
-            return Err(AppError::Other(anyhow::anyhow!(
-                "settings patch must be a JSON object"
-            )));
-        }
-
         let mut guard = self.current.write().expect("settings poisoned");
-
-        let mut merged = serde_json::to_value(&*guard)
-            .context("failed to serialize current settings for merge")?;
-        deep_merge(&mut merged, patch);
-
-        let next: Settings = serde_json::from_value(merged)
-            .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings patch: {err}")))?;
-
-        validate_settings(&next)?;
-
+        let next = merge_settings(&guard, patch)?;
         let path = self.path();
         write_atomic(&path, &next)?;
         *guard = next.clone();
         Ok(next)
+    }
+
+    pub(crate) fn preview_update(&self, patch: serde_json::Value) -> Result<Settings> {
+        merge_settings(&self.snapshot(), patch)
     }
 
     /// 用完整设置文件替换当前设置；覆盖导入专用。
@@ -129,6 +124,25 @@ impl SettingsStore {
     fn path(&self) -> PathBuf {
         self.path.read().expect("settings path poisoned").clone()
     }
+}
+
+fn merge_settings(current: &Settings, patch: serde_json::Value) -> Result<Settings> {
+    if !patch.is_object() {
+        return Err(AppError::Other(anyhow::anyhow!(
+            "settings patch must be a JSON object"
+        )));
+    }
+
+    let mut merged =
+        serde_json::to_value(current).context("failed to serialize current settings for merge")?;
+    deep_merge(&mut merged, patch);
+
+    let next: Settings = serde_json::from_value(merged)
+        .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings patch: {err}")))?;
+
+    validate_settings(&next)?;
+
+    Ok(next)
 }
 
 /// 生成默认设置，并沿用首次启动的系统语言推导规则。
@@ -182,8 +196,9 @@ fn write_atomic(path: &Path, settings: &Settings) -> Result<()> {
 }
 
 /// 校验设置之间的跨字段约束，避免非法配置写入磁盘。
-fn validate_settings(settings: &Settings) -> Result<()> {
+pub(crate) fn validate_settings(settings: &Settings) -> Result<()> {
     validate_window_open_group(&settings.clipboard.window.select_group_on_open)?;
+    super::validate_panel_shortcuts(&settings.shortcuts.window)?;
 
     let open_clipboard = normalize_shortcut_value(&settings.shortcuts.open_clipboard);
     let open_preference = normalize_shortcut_value(&settings.shortcuts.open_preference);

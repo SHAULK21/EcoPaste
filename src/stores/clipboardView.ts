@@ -6,6 +6,7 @@ interface ClipboardViewState {
   keyword: string;
   groupId: string | null;
   range: ClipboardRange;
+  shortcutHelpOpen: boolean;
 }
 
 /**
@@ -20,4 +21,5 @@ export const clipboardViewState = proxy<ClipboardViewState>({
   groupId: null,
   keyword: "",
   range: "all",
+  shortcutHelpOpen: false,
 });

@@ -720,6 +720,7 @@ export const preferenceTabs: PreferenceTab[] = [
     icon: "i-lucide:keyboard",
     id: "shortcuts",
     sections: [
+      { id: "panelShortcuts", settings: [] },
       {
         id: "globalShortcuts",
         settings: [

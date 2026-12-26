@@ -6,6 +6,12 @@ pub enum AppError {
     #[error("{0}")]
     Clipboard(String),
 
+    #[error("{fallback}")]
+    Localized {
+        key: &'static str,
+        fallback: &'static str,
+    },
+
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -14,6 +20,7 @@ impl AppError {
     fn kind(&self) -> &'static str {
         match self {
             AppError::Clipboard(_) => "Clipboard",
+            AppError::Localized { key, .. } => key,
             AppError::Other(_) => "Other",
         }
     }

@@ -54,16 +54,11 @@ import type {
 import type { ItemAction } from "@/types/settings";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
+import { panelAction } from "@/utils/panelShortcuts";
 import type { WindowVisibilityPayload } from "../hooks/previewController";
-import {
-  isSpaceKey,
-  useClipboardPreviewController,
-} from "../hooks/useClipboardPreviewController";
+import { useClipboardPreviewController } from "../hooks/useClipboardPreviewController";
 import ClipboardCard from "./cards/ClipboardCard";
 import NoteModal from "./NoteModal";
-
-/** 前 10 项的快捷键：index 0-8 对应 1-9，index 9 对应 0 */
-const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
 interface ClipboardUpdatedPayload {
   cleanup?: number;
@@ -92,6 +87,8 @@ const List: FC = () => {
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
+  const pendingKeyboardIndex = useRef<number | null>(null);
+  const visibleRangeEnd = useRef(0);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
   const closePreviewRef = useRef<(reason: string) => void>(() => {});
   const displaySettingsMountedRef = useRef(false);
@@ -165,6 +162,7 @@ const List: FC = () => {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: snapshot 作触发器，不需在回调内读取
   useEffect(() => {
+    pendingKeyboardIndex.current = null;
     setSelectedId(null);
     if (keywordRef.current !== keyword) keywordRef.current = keyword;
     deferredReloadRef.current = false;
@@ -584,138 +582,117 @@ const List: FC = () => {
 
   useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuActionEvent);
 
+  useEffect(() => {
+    const index = pendingKeyboardIndex.current;
+    if (index === null) return;
+    const item = getItem(index);
+    if (!item) return;
+    pendingKeyboardIndex.current = null;
+    setSelectedId(item.id);
+    handleKeyboardPreviewMove(item);
+  }, [getItem, handleKeyboardPreviewMove]);
+
   const handleKeyDown = (event: KeyboardEvent) => {
-    const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
-
-    setIsModifierPressed(eventModifierPressed);
-
-    if (event.key === "Escape") {
+    const primary = isMac ? event.metaKey : event.ctrlKey;
+    setIsModifierPressed(primary);
+    if (event.defaultPrevented) return;
+    const action = panelAction(event, settings.shortcuts.window);
+    if (action === "close") {
       event.preventDefault();
-      closeTopEscapeLayer();
-
+      if (!event.repeat) closeTopEscapeLayer();
       return;
     }
-
     if (total === 0) return;
-
-    if (event.key === "Enter") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      closePreview("enterPaste");
-      pasteClipboardItem(activeItem.id, eventModifierPressed);
-
-      return;
-    }
-
-    if (isSpaceKey(event)) {
+    if (action === "preview") {
       handlePreviewSpaceDown(event);
       return;
     }
-
     if (
-      eventModifierPressed &&
-      (event.key === "Backspace" || event.key === "Delete")
+      action &&
+      [
+        "moveUp",
+        "moveDown",
+        "jumpFirst",
+        "jumpLast",
+        "pageUp",
+        "pageDown",
+      ].includes(action)
     ) {
       event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      handleShortcutDelete(activeItem.id);
-
+      const current =
+        pendingKeyboardIndex.current ??
+        (selectedId === null ? null : getItemIndexById(selectedId)) ??
+        firstVisibleIndex;
+      const page = Math.max(1, visibleRangeEnd.current - firstVisibleIndex);
+      const targets: Record<string, number> = {
+        jumpFirst: 0,
+        jumpLast: total - 1,
+        moveDown: current + 1,
+        moveUp: current - 1,
+        pageDown: current + page,
+        pageUp: current - page,
+      };
+      const index = Math.max(0, Math.min(total - 1, targets[action]));
+      const item = getItem(index);
+      if (item) {
+        pendingKeyboardIndex.current = null;
+        setSelectedId(item.id);
+        handleKeyboardPreviewMove(item);
+      } else {
+        pendingKeyboardIndex.current = index;
+        loadRange(index, index);
+      }
+      virtuosoRef.current?.scrollIntoView({ index });
       return;
     }
-
-    if (
-      eventModifierPressed &&
-      event.key.toLowerCase() === "c" &&
-      !shouldUseNativeCopy(event)
-    ) {
+    if (event.repeat) return;
+    const item =
+      action === "pasteNth"
+        ? getItem(
+            firstVisibleIndex +
+              ((Number(event.code.replace(/^Digit/, "") || event.key) + 9) %
+                10),
+          )
+        : getActiveItem();
+    if (!item) return;
+    if (action === "paste" || action === "pasteNth") {
       event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      if (previewSession?.itemId === activeItem.id)
-        closePreview("shortcutCopy");
-
-      writeToClipboard(activeItem.id, false);
-
+      closePreview("shortcutPaste");
+      pasteClipboardItem(item.id, false);
       return;
     }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "o") {
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      const openAction = getOpenClipboardAction(activeItem.availableActions);
-
+    if (action === "copy" || action === "copyPlain") {
+      if (action === "copy" && shouldUseNativeCopy(event)) return;
+      event.preventDefault();
+      if (previewSession?.itemId === item.id) closePreview("shortcutCopy");
+      writeToClipboard(item.id, action === "copyPlain");
+      return;
+    }
+    if (action === "open") {
+      const openAction = getOpenClipboardAction(item.availableActions);
       if (!openAction) return;
-
       event.preventDefault();
-      void handleShortcutOpen(activeItem, openAction);
-
+      void handleShortcutOpen(item, openAction);
       return;
     }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "d") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      handleShortcutToggleFavorite(activeItem.id);
-
-      return;
+    switch (action) {
+      case "delete":
+        event.preventDefault();
+        handleShortcutDelete(item.id);
+        break;
+      case "favorite":
+        event.preventDefault();
+        handleShortcutToggleFavorite(item.id);
+        break;
+      case "pin":
+        event.preventDefault();
+        handleTogglePinned(item.id);
+        break;
+      case "note":
+        event.preventDefault();
+        handleOpenNote(item, "shortcutNote");
+        break;
     }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "t") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      handleTogglePinned(activeItem.id);
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "m") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      handleOpenNote(activeItem, "shortcutNote");
-
-      return;
-    }
-
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-
-    event.preventDefault();
-
-    const next = getNextKeyboardTarget(event);
-
-    if (!next) return;
-
-    setSelectedId(next.item.id);
-    virtuosoRef.current?.scrollIntoView({
-      behavior: "smooth",
-      index: next.index,
-    });
-
-    handleKeyboardPreviewMove(next.item);
   };
 
   useKeyboardEvent("keydown", handleKeyDown);
@@ -736,6 +713,7 @@ const List: FC = () => {
     endIndex: number;
   }) => {
     setFirstVisibleIndex(startIndex);
+    visibleRangeEnd.current = endIndex;
 
     closeHoverPreviewForScroll();
     loadRange(startIndex, endIndex);
@@ -847,17 +825,6 @@ const List: FC = () => {
 
     const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
       handleItemPointerMove(item, event);
-    };
-
-    const relativeIndex = index - firstVisibleIndex;
-    const hintKey =
-      relativeIndex >= 0 && relativeIndex < 10
-        ? KEY_HINTS[relativeIndex]
-        : void 0;
-
-    const handleQuickPaste = () => {
-      closePreview("quickPaste");
-      pasteClipboardItem(item.id, false);
     };
 
     const handleOpenLink = () => {
@@ -1010,7 +977,6 @@ const List: FC = () => {
       <div className={cn("px-3", { "pt-3": index !== 0 })}>
         <ClipboardCard
           availableActions={availableActions}
-          hintKey={hintKey}
           isLinkActive={isModifierPressed}
           isSelected={
             selectedId === null
@@ -1026,7 +992,6 @@ const List: FC = () => {
           onPointerLeave={handlePointerLeave}
           onPointerMove={handlePointerMove}
           onQuickAction={handleQuickAction}
-          onQuickPaste={hintKey ? handleQuickPaste : void 0}
           quickActionLabels={quickActionLabels}
           quickActions={visibleQuickActions}
           rootRef={registerItemElement(item.id)}
@@ -1054,26 +1019,6 @@ const List: FC = () => {
   }
 
   /**
-   * 根据方向键计算下一项。
-   */
-  function getNextKeyboardTarget(event: KeyboardEvent) {
-    const nextIndex = getNextKeyboardIndex(
-      getItemIndexById,
-      firstVisibleIndex,
-      selectedId,
-      total,
-      event.key,
-    );
-    const item = getItem(nextIndex);
-    if (!item) {
-      loadRange(nextIndex, nextIndex);
-      return null;
-    }
-
-    return { index: nextIndex, item };
-  }
-
-  /**
    * 判断当前条目是否允许删除：收藏 / 置顶条目分别受各自保护开关约束。
    */
   function canDeleteItem(item: ClipboardItem) {
@@ -1092,6 +1037,10 @@ const List: FC = () => {
    * ESC 按预览、分组、分类、窗口的顺序逐层退出。
    */
   function closeTopEscapeLayer() {
+    if (clipboardViewState.shortcutHelpOpen) {
+      clipboardViewState.shortcutHelpOpen = false;
+      return;
+    }
     if (previewSession !== null) {
       closePreview("escape");
       return;
@@ -1244,27 +1193,6 @@ function getCurrentGroupName(
   });
 
   return current?.name ?? null;
-}
-
-/**
- * 根据方向键和当前选中 id 计算下一项索引。
- */
-function getNextKeyboardIndex(
-  getItemIndexById: (id: string) => number | null,
-  firstVisibleIndex: number,
-  selectedId: string | null,
-  total: number,
-  key: string,
-) {
-  const selectedIndex =
-    selectedId === null ? null : getItemIndexById(selectedId);
-  const currentIndex = selectedIndex ?? firstVisibleIndex;
-
-  if (key === "ArrowUp") {
-    return Math.max(0, currentIndex - 1);
-  }
-
-  return Math.min(total - 1, currentIndex + 1);
 }
 
 /**

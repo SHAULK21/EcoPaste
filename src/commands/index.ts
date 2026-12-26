@@ -323,7 +323,9 @@ const call = async <T>(
     getMessageApi().error(
       i18n.t("commands:error", {
         label: i18n.t(labelKey),
-        message: appError.message,
+        message: i18n.t(`commands:causes.${appError.kind}`, {
+          defaultValue: appError.message,
+        }),
       }),
     );
 

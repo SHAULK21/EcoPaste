@@ -1,10 +1,10 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import CustomIconButton from "@/components/CustomIconButton";
 import KeyHint from "@/components/KeyHint";
 import Popover from "@/components/Popover";
 import { clipboardStatsState } from "@/stores/clipboardStats";
+import { clipboardViewState } from "@/stores/clipboardView";
 import ShortcutList from "./ShortcutList";
 
 /**
@@ -16,12 +16,14 @@ const Footer = () => {
   const { total } = useSnapshot(clipboardStatsState);
 
   // Popover 打开时强制收起 Tooltip，避免两层浮层叠加遮挡。
-  const [popoverOpen, setPopoverOpen] = useState(false);
+  const { shortcutHelpOpen } = useSnapshot(clipboardViewState);
 
   const handleShortcutKeyPress = () => {
-    setPopoverOpen((prev) => {
-      return !prev;
-    });
+    clipboardViewState.shortcutHelpOpen = !clipboardViewState.shortcutHelpOpen;
+  };
+
+  const setPopoverOpen = (open: boolean) => {
+    clipboardViewState.shortcutHelpOpen = open;
   };
 
   return (
@@ -33,7 +35,7 @@ const Footer = () => {
       <Popover
         content={<ShortcutList />}
         onOpenChange={setPopoverOpen}
-        open={popoverOpen}
+        open={shortcutHelpOpen}
         title={t("footer.shortcuts")}
         tooltip={t("footer.shortcuts")}
         trigger="click"

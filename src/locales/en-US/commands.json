@@ -1,4 +1,9 @@
 {
+  "causes": {
+    "backupPasswordRequired": "Enter the backup password",
+    "backupUnsupportedVersion": "This EcoPaste backup version is unsupported",
+    "backupWrongPassword": "The backup password is incorrect or the file is damaged"
+  },
   "clearConfirm": {
     "content": "Matching clipboard history will be removed and cannot be restored. Clear it?",
     "deleteFavorites": "Delete favorite records",

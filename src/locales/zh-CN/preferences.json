@@ -49,6 +49,33 @@
       "plain": "已识别明文备份。"
     }
   },
+  "panelShortcuts": {
+    "actions": {
+      "close": "关闭面板或预览",
+      "copy": "复制",
+      "copyPlain": "复制为纯文本",
+      "delete": "删除条目",
+      "favorite": "切换收藏",
+      "jumpFirst": "跳到首条",
+      "jumpLast": "跳到末条",
+      "moveDown": "选择下一条",
+      "moveUp": "选择上一条",
+      "newGroup": "新建分组",
+      "note": "编辑备注",
+      "open": "打开链接或文件位置",
+      "pageDown": "向下翻页",
+      "pageUp": "向上翻页",
+      "paste": "粘贴",
+      "pasteNth": "按序号粘贴",
+      "pin": "置顶或取消置顶条目",
+      "pinWindow": "固定或取消固定面板",
+      "preview": "预览",
+      "search": "聚焦搜索",
+      "shortcutHelp": "显示快捷键"
+    },
+    "description": "选择启用的快捷键。点击可编辑的快捷键录制新组合。",
+    "reserved": "面板保留按键"
+  },
   "schema": {
     "captureKinds": {
       "files": "文件和文件夹",
@@ -113,6 +140,9 @@
       },
       "organizing": {
         "title": "收藏与备注"
+      },
+      "panelShortcuts": {
+        "title": "面板快捷键"
       },
       "paste": {
         "title": "粘贴行为"

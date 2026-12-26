@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
-import KeyHint from "@/components/KeyHint";
 import type { ItemActionLabels } from "@/constants/itemActions";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
@@ -18,15 +17,6 @@ import TextCard from "./TextCard";
 interface ClipboardCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
-  /**
-   * 快捷键提示字符（"1"–"9" / "0"），存在时在 app 图标上叠加 KeyHint；
-   * 按下修饰键（macOS ⌘ / Windows Ctrl）+ 该数字键触发快速粘贴。
-   */
-  hintKey?: string;
-  /**
-   * 快捷键触发时执行的粘贴操作，由父级列表注入。
-   */
-  onQuickPaste?: () => void;
   /**
    * MOD 键按下时，URL / Email 文本以链接态展示。
    */
@@ -59,8 +49,6 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
   const {
     item,
     isSelected,
-    hintKey,
-    onQuickPaste,
     isLinkActive,
     onOpenLink,
     onPointerEnter,
@@ -157,13 +145,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
     >
       <div className="flex items-center justify-between text-ant-secondary text-xs">
         <div className="flex min-w-0 items-center gap-1 overflow-hidden">
-          {hintKey ? (
-            <KeyHint hintKey={hintKey} onKeyPress={onQuickPaste}>
-              {sourceAppIcon}
-            </KeyHint>
-          ) : (
-            sourceAppIcon
-          )}
+          {sourceAppIcon}
 
           <span className="truncate">{typeLabel}</span>
         </div>

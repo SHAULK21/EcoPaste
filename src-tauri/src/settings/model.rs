@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::PanelShortcuts;
 use crate::db::models::ClipboardItemSort;
 
 pub const WINDOW_OPEN_SELECTION_PRESERVE: &str = "preserve";
@@ -133,6 +134,7 @@ pub struct Shortcuts {
     pub open_preference: String,
     /// 仅 Windows：用 Win+V 唤起剪贴板窗口，替代系统剪贴板历史面板。默认关闭。
     pub win_v: bool,
+    pub window: PanelShortcuts,
 }
 
 impl Default for Shortcuts {
@@ -141,6 +143,7 @@ impl Default for Shortcuts {
             open_clipboard: "Alt+C".into(),
             open_preference: "Alt+X".into(),
             win_v: false,
+            window: PanelShortcuts::default(),
         }
     }
 }

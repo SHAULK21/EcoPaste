@@ -2,6 +2,8 @@
 //!
 //! `.ecopastebak` 有两种格式：明文模式是标准 ZIP；加密模式是 EcoPaste 自有容器。
 
+mod v2;
+
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -31,6 +33,7 @@ pub const BACKUP_EXTENSION: &str = "ecopastebak";
 pub const BACKUP_RECEIVED_EVENT: &str = "backup://received";
 
 const MAGIC: &[u8; 12] = b"ECOPASTEBAK1";
+const MAGIC_V2: &[u8; 12] = b"ECOPASTEBAK2";
 const ZIP_MAGIC: &[u8; 2] = b"PK";
 const HEADER_LEN_BYTES: usize = 4;
 const FORMAT_VERSION: u16 = 1;
@@ -46,6 +49,7 @@ const DB_ARCHIVE_DIR: &str = "db";
 const RESOURCES_ARCHIVE_DIR: &str = "resources";
 const CONFIG_ARCHIVE_DIR: &str = "config";
 const MANIFEST_FILENAME: &str = "manifest.json";
+static IMPORT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// 偏好窗口被销毁时暂存的待处理备份接收事件。
 ///
@@ -255,13 +259,39 @@ pub async fn import_history_backup(
     input: ImportHistoryBackupInput,
     options: ImportHistoryBackupOptions,
 ) -> Result<ImportHistoryBackupResult> {
+    let _import = IMPORT_LOCK.lock().await;
     validate_import_options(&input, &options)?;
 
     let path = PathBuf::from(input.path);
     ensure_backup_extension(&path)?;
-    let payload = read_backup_payload(&path, input.password.as_deref())?;
-    let temp = extract_payload_zip(&payload)?;
-    validate_extracted_payload(temp.path())?;
+    let password = input.password.map(Zeroizing::new);
+    let (temp, version) = tauri::async_runtime::spawn_blocking(move || {
+        let (payload, encrypted_version) =
+            read_backup_payload(&path, password.as_ref().map(|password| password.as_str()))?;
+        let temp = extract_payload_zip(&payload)?;
+        let version = validate_extracted_payload(temp.path())?;
+        if encrypted_version.is_some_and(|header| header != version) {
+            return app_error("Backup envelope does not match its manifest version");
+        }
+        Ok((temp, version))
+    })
+    .await
+    .context("backup extraction task failed")??;
+    if version == 2 {
+        v2::convert(temp.path()).await?;
+    }
+
+    let settings_path = temp.path().join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
+    let patch = read_json_file(&settings_path)?;
+    let next = match options.strategy {
+        BackupImportStrategy::Merge => app
+            .state::<crate::settings::SettingsStore>()
+            .preview_update(patch)?,
+        BackupImportStrategy::Overwrite => {
+            serde_json::from_value(patch).context("invalid backup settings")?
+        }
+    };
+    crate::settings::validate_settings(&next)?;
 
     match options.strategy {
         BackupImportStrategy::Merge => {
@@ -820,14 +850,29 @@ fn write_header<W: Write>(writer: &mut W, header: &ContainerHeader) -> Result<()
     Ok(())
 }
 
-fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
+fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<(Vec<u8>, Option<u16>)> {
     let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)
         .with_context(|| format!("failed to read backup {path:?}"))?;
 
     if bytes.starts_with(ZIP_MAGIC) {
-        return Ok(bytes);
+        return Ok((bytes, None));
+    }
+    if bytes.starts_with(MAGIC_V2) {
+        let mut cursor = Cursor::new(&bytes[MAGIC_V2.len()..]);
+        let (kdf, cipher) = v2::read_encrypted_header(&mut cursor)?;
+        let password = password.ok_or(AppError::Localized {
+            key: "backupPasswordRequired",
+            fallback: "Enter the backup password",
+        })?;
+        let payload = decrypt_payload(
+            &bytes[MAGIC_V2.len() + cursor.position() as usize..],
+            password,
+            &kdf,
+            &cipher,
+        )?;
+        return Ok((payload, Some(2)));
     }
     if !bytes.starts_with(MAGIC) {
         return app_error("不是有效的 EcoPaste 备份文件");
@@ -847,7 +892,10 @@ fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
         return app_error("请输入备份密码");
     };
 
-    decrypt_payload(&bytes[ciphertext_start..], password, &kdf, &cipher)
+    Ok((
+        decrypt_payload(&bytes[ciphertext_start..], password, &kdf, &cipher)?,
+        Some(1),
+    ))
 }
 
 fn decrypt_payload(
@@ -883,21 +931,54 @@ fn decrypt_payload(
     let nonce = XNonce::from(nonce);
     cipher
         .decrypt(&nonce, ciphertext)
-        .map_err(|_| AppError::Other(anyhow!("备份密码不正确或文件已损坏")))
+        .map_err(|_| AppError::Localized {
+            key: "backupWrongPassword",
+            fallback: "The backup password is incorrect or the file is damaged",
+        })
 }
 
 fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
     let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
     let cursor = Cursor::new(payload);
     let mut archive = ZipArchive::new(cursor).context("failed to read backup zip payload")?;
-    archive
-        .extract(temp.path())
-        .context("failed to extract backup payload")?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).context("invalid backup entry")?;
+        let path = entry.enclosed_name().context("unsafe backup entry path")?;
+        if entry.is_dir() {
+            continue;
+        }
+        let allowed = path == Path::new(MANIFEST_FILENAME)
+            || path == Path::new("db/clipboard.db")
+            || path == Path::new("config/settings.json")
+            || path.starts_with(RESOURCES_ARCHIVE_DIR);
+        if !allowed {
+            continue;
+        }
+        if entry.is_symlink()
+            || path
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().contains(':'))
+        {
+            return app_error("Unsafe backup entry");
+        }
+        if path == Path::new(MANIFEST_FILENAME) && entry.size() > 64 * 1024 {
+            return app_error("Backup manifest is too large");
+        }
+        let destination = temp.path().join(path);
+        fs::create_dir_all(destination.parent().context("invalid backup path")?)
+            .context("create backup import directory")?;
+        let mut file = File::options()
+            .write(true)
+            .create_new(true)
+            .open(destination)
+            .context("create backup import entry")?;
+        std::io::copy(&mut entry, &mut file).context("extract backup entry")?;
+    }
 
     Ok(temp)
 }
 
-fn validate_extracted_payload(root: &Path) -> Result<()> {
+fn validate_extracted_payload(root: &Path) -> Result<u16> {
     if !root.join(MANIFEST_FILENAME).exists() {
         return app_error("备份文件缺少 manifest.json");
     }
@@ -912,20 +993,38 @@ fn validate_extracted_payload(root: &Path) -> Result<()> {
         return app_error("备份文件缺少设置文件");
     }
 
-    Ok(())
+    let manifest = read_json_file(&root.join(MANIFEST_FILENAME))?;
+    let version = manifest
+        .get("formatVersion")
+        .and_then(serde_json::Value::as_u64);
+    match version {
+        Some(1) => Ok(1),
+        Some(2) => Ok(2),
+        _ => Err(AppError::Localized {
+            key: "backupUnsupportedVersion",
+            fallback: "Unsupported EcoPaste backup version",
+        }),
+    }
 }
 
 fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupContainerMode> {
     let mut magic = [0u8; MAGIC.len()];
-    let read = reader
-        .read(&mut magic)
+    reader
+        .read_exact(&mut magic[..2])
         .context("failed to read backup magic")?;
-    if read >= MAGIC.len() && &magic == MAGIC {
+    if &magic[..2] == ZIP_MAGIC {
+        return Ok(BackupContainerMode::Plain);
+    }
+    reader
+        .read_exact(&mut magic[2..])
+        .context("failed to read backup magic")?;
+    if &magic == MAGIC {
         let header = read_container_header_after_magic(reader)?;
         return Ok(header.mode);
     }
-    if read >= ZIP_MAGIC.len() && &magic[..ZIP_MAGIC.len()] == ZIP_MAGIC {
-        return Ok(BackupContainerMode::Plain);
+    if &magic == MAGIC_V2 {
+        v2::read_encrypted_header(reader)?;
+        return Ok(BackupContainerMode::Encrypted);
     }
 
     app_error("不是有效的 EcoPaste 备份文件")
@@ -962,10 +1061,10 @@ async fn merge_import(
 ) -> Result<ImportHistoryBackupResult> {
     let db_path = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
     let backup_pool = open_backup_db(&db_path).await?;
-    let outcome = merge_history(pool, &backup_pool).await?;
     let resources = root.join(RESOURCES_ARCHIVE_DIR);
     let imported_resources =
         copy_dir_missing(&resources, &crate::core::paths::resources_dir(app)?)?;
+    let outcome = merge_history(pool, &backup_pool).await?;
     emit_clipboard_imported(app);
 
     let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
@@ -973,7 +1072,7 @@ async fn merge_import(
     let next = app
         .state::<crate::settings::SettingsStore>()
         .update(patch)?;
-    emit_settings_updated(app, &next);
+    apply_imported_settings(app, &next);
 
     Ok(ImportHistoryBackupResult {
         strategy: BackupImportStrategy::Merge,
@@ -994,36 +1093,92 @@ async fn overwrite_import(
     let _pause_guard = pause_watcher(app);
 
     let db_src = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
-    let app_for_db = app.clone();
-    db.close_and_replace(|| {
-        let app = app_for_db.clone();
-        let db_src = db_src.clone();
-        async move {
-            replace_live_database(&app, &db_src)?;
-            crate::db::init(&app).await
+    let db_dst = crate::db::db_path(app)?;
+    let live = crate::core::paths::resources_dir(app)?;
+    let resources_src = root.join(RESOURCES_ARCHIVE_DIR);
+    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
+    let staging = tempfile::Builder::new()
+        .prefix("backup-restore-")
+        .tempdir_in(live.parent().context("invalid data directory")?)
+        .context("stage backup restore")?;
+    let new_resources = staging.path().join("resources-new");
+    let old_resources = staging.path().join("resources-old");
+    let old_db = staging.path().join("history-old.db");
+    fs::create_dir(&new_resources).context("stage restored resources")?;
+    let imported_resources = copy_dir_all(&resources_src, &new_resources)?;
+    let mut update = None;
+    let mut failure = None;
+    // Retain the original data on disk if the swap or rollback is interrupted.
+    let staging = staging.keep();
+
+    db.close_and_replace(|| async {
+        let mut resources_saved = false;
+        let mut resources_installed = false;
+        let mut database_installed = false;
+        let result = async {
+            copy_file_to(&db_dst, &old_db)?;
+            if live.exists() {
+                fs::rename(&live, &old_resources).context("save existing backup resources")?;
+                resources_saved = true;
+            }
+            fs::rename(&new_resources, &live).context("install restored backup resources")?;
+            resources_installed = true;
+            replace_live_database(app, &db_src)?;
+            database_installed = true;
+            let pool = crate::db::init(app).await?;
+            match app
+                .state::<crate::settings::SettingsStore>()
+                .replace_from_file(&settings_path)
+            {
+                Ok(next) => {
+                    update = Some(next);
+                    Ok(pool)
+                }
+                Err(error) => {
+                    pool.close().await;
+                    Err(error)
+                }
+            }
+        }
+        .await;
+        match result {
+            Ok(pool) => Ok(pool),
+            Err(error) => {
+                failure = Some(error);
+                if database_installed {
+                    replace_live_database(app, &old_db)?;
+                }
+                if resources_installed {
+                    fs::rename(&live, &new_resources)
+                        .context("roll back restored backup resources")?;
+                }
+                if resources_saved {
+                    fs::rename(&old_resources, &live)
+                        .context("restore previous backup resources")?;
+                }
+                crate::db::init(app).await
+            }
         }
     })
-    .await?;
-
-    let resources_src = root.join(RESOURCES_ARCHIVE_DIR);
-    if resources_src.exists() {
-        replace_dir(&resources_src, &crate::core::paths::resources_dir(app)?)?;
+    .await
+    .with_context(|| format!("restore recovery data at {staging:?}"))?;
+    if let Err(error) = fs::remove_dir_all(&staging) {
+        log::warn!("remove backup staging failed: {error}");
     }
-
+    if let Some(error) = failure {
+        return Err(error);
+    }
     refresh_apps_registry(app).await;
     emit_clipboard_imported(app);
-
-    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
-    let next = app
-        .state::<crate::settings::SettingsStore>()
-        .replace_from_file(&settings_path)?;
-    emit_settings_updated(app, &next);
+    if let Some(next) = update {
+        apply_imported_settings(app, &next);
+    }
 
     Ok(ImportHistoryBackupResult {
         strategy: BackupImportStrategy::Overwrite,
         imported_items: 0,
         skipped_items: 0,
-        imported_resources: 0,
+        imported_resources,
         imported_settings: true,
         requires_restart: false,
     })
@@ -1194,7 +1349,7 @@ async fn merge_items(
             continue;
         }
 
-        sqlx::query(
+        let inserted = sqlx::query(
             "INSERT OR IGNORE INTO clipboard_items \
              (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
               summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
@@ -1225,7 +1380,8 @@ async fn merge_items(
         .execute(&mut **tx)
         .await
         .context("failed to import item")?;
-        imported_items += 1;
+        imported_items += inserted.rows_affected();
+        skipped_items += 1 - inserted.rows_affected();
     }
 
     Ok(MergeOutcome {
@@ -1289,7 +1445,14 @@ fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
 /// 用备份数据库替换当前主数据库，并移除旧 WAL / SHM sidecar。
 fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
     let dst = crate::db::db_path(app)?;
-    copy_file_to(src, &dst)?;
+    let mut staged = NamedTempFile::new_in(dst.parent().context("invalid database directory")?)
+        .context("stage database replacement")?;
+    let mut source = File::open(src).context("open restored database")?;
+    std::io::copy(&mut source, &mut staged).context("copy restored database")?;
+    staged
+        .as_file()
+        .sync_all()
+        .context("sync restored database")?;
 
     for suffix in ["-wal", "-shm"] {
         let sidecar = PathBuf::from(format!("{}{suffix}", dst.display()));
@@ -1298,6 +1461,7 @@ fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
         }
     }
 
+    staged.persist(&dst).context("install restored database")?;
     Ok(())
 }
 
@@ -1389,15 +1553,6 @@ fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
     Ok(copied)
 }
 
-fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
-    if dst.exists() {
-        fs::remove_dir_all(dst).with_context(|| format!("failed to remove {dst:?}"))?;
-    }
-    copy_dir_all(src, dst)?;
-
-    Ok(())
-}
-
 fn emit_clipboard_imported(app: &AppHandle) {
     if let Err(err) = app.emit(
         "clipboard://updated",
@@ -1409,6 +1564,19 @@ fn emit_clipboard_imported(app: &AppHandle) {
     ) {
         log::warn!("emit clipboard import update failed: {err}");
     }
+}
+
+fn apply_imported_settings(app: &AppHandle, settings: &crate::settings::Settings) {
+    if let Err(error) = crate::shortcut::apply(app, &settings.shortcuts) {
+        log::warn!("apply restored shortcuts failed: {error}");
+    }
+    if let Err(error) = crate::tray::apply(app, settings) {
+        log::warn!("apply restored tray settings failed: {error}");
+    }
+    if let Err(error) = crate::autostart::set_enabled(app, settings.general.auto_start) {
+        log::warn!("apply restored autostart failed: {error}");
+    }
+    emit_settings_updated(app, settings);
 }
 
 fn emit_settings_updated(app: &AppHandle, settings: &crate::settings::Settings) {

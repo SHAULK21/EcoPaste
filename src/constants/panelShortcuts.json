@@ -1,0 +1,43 @@
+[
+  {
+    "aliases": ["Primary+V"],
+    "editable": true,
+    "id": "paste",
+    "keys": "Enter"
+  },
+  { "editable": false, "id": "pasteNth", "keys": "Primary+1..0" },
+  { "editable": false, "id": "preview", "keys": "Space" },
+  { "editable": true, "id": "copy", "keys": "Primary+C" },
+  { "editable": true, "id": "copyPlain", "keys": "Primary+Alt+C" },
+  { "editable": true, "id": "open", "keys": "Primary+O" },
+  { "editable": true, "id": "favorite", "keys": "Primary+D" },
+  { "editable": true, "id": "pin", "keys": "Primary+T" },
+  { "editable": true, "id": "note", "keys": "Primary+M" },
+  {
+    "aliases": ["Delete"],
+    "editable": true,
+    "id": "delete",
+    "keys": "Backspace"
+  },
+  { "editable": false, "id": "moveUp", "keys": "ArrowUp" },
+  { "editable": false, "id": "moveDown", "keys": "ArrowDown" },
+  {
+    "aliases": ["Primary+ArrowUp"],
+    "editable": false,
+    "id": "jumpFirst",
+    "keys": "Home"
+  },
+  {
+    "aliases": ["Primary+ArrowDown"],
+    "editable": false,
+    "id": "jumpLast",
+    "keys": "End"
+  },
+  { "editable": false, "id": "pageUp", "keys": "PageUp" },
+  { "editable": false, "id": "pageDown", "keys": "PageDown" },
+  { "editable": true, "id": "search", "keys": "Primary+F" },
+  { "editable": true, "id": "pinWindow", "keys": "Primary+P" },
+  { "editable": true, "id": "newGroup", "keys": "Primary+N" },
+  { "editable": true, "id": "shortcutHelp", "keys": "Primary+K" },
+  { "editable": false, "id": "close", "keys": "Escape" }
+]
