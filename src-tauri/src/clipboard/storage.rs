@@ -52,7 +52,7 @@ impl ImageStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = next;
         Ok(())
     }
-    ///
+    /// Store the original image once, keyed by its content digest.
     pub fn store(&self, image: &ImagePayload) -> Result<StoredImage> {
         let content_digest = blake3_hex(&image.bytes);
         let file_name = format!("{content_digest}.png");
@@ -68,7 +68,7 @@ impl ImageStore {
             size: image.bytes.len() as i64,
         })
     }
-    ///
+    /// Generate and store a thumbnail on demand.
     pub fn ensure_thumbnail(&self, file_name: &str) -> Result<PathBuf> {
         let thumb_path = self.thumbnail_path(file_name);
         if thumb_path.exists() {
@@ -82,7 +82,7 @@ impl ImageStore {
         write_if_absent(&thumb_path, &thumb_bytes)?;
         Ok(thumb_path)
     }
-    ///
+    /// Remove the image, its thumbnail, and any now-empty shard directories.
     pub fn remove(&self, file_name: &str) -> Result<()> {
         let origin = self.origin_path(file_name);
         let thumb = self.thumbnail_path(file_name);

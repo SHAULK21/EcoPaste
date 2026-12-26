@@ -156,7 +156,7 @@ impl WindowLifecycleManager {
         });
         f(&mut guard)
     }
-    ///
+    /// Apply the transition and emit changes for windows that belong to the lifecycle registry.
     fn transition(&self, app: &AppHandle, label: &str, phase: LifecyclePhase, reason: &str) {
         let Some(descriptor) = descriptor_for(label) else {
             return;

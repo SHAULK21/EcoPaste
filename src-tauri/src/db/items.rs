@@ -328,7 +328,7 @@ enum KeywordFilter {
 }
 
 impl KeywordFilter {
-    ///
+    /// Use trigram FTS when all tokens are long enough and escape shorter queries for LIKE.
     fn from_keyword(keyword: Option<&str>) -> Self {
         let Some(trimmed) = keyword.map(str::trim).filter(|s| !s.is_empty()) else {
             return Self::None;

@@ -13,7 +13,7 @@ impl ClipboardReader {
         let ctx = ClipboardContext::new().map_err(clip_err)?;
         Ok(Self { ctx })
     }
-    ///
+    /// Read the first available clipboard representation in the configured capture order.
     pub fn read_with_capture(&self, capture: &Capture) -> Result<Option<ClipboardPayload>> {
         let mut text_payload: Option<Option<TextPayload>> = None;
 
@@ -94,8 +94,7 @@ impl ClipboardReader {
 
         Ok(Some(TextPayload { text, html, rtf }))
     }
-    ///
-    ///
+    /// Prefer the native PNG data to avoid decoding and recompressing a bitmap.
     fn read_image(&self) -> Result<Option<ImagePayload>> {
         if let Ok(bytes) = self.ctx.get_buffer(PNG_FORMAT) {
             if let Some((width, height)) = png_dimensions(&bytes) {
