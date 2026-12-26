@@ -6,7 +6,9 @@ pub mod clipboard_menu;
 pub mod commands;
 mod en_us;
 mod keys;
+mod ru_ru;
 pub mod tray;
+mod uk_ua;
 mod zh_cn;
 
 use tauri::{AppHandle, Manager};

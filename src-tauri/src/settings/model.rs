@@ -102,17 +102,22 @@ pub enum Language {
     ZhCN,
     #[serde(rename = "en-US")]
     EnUS,
+    #[serde(rename = "ru-RU")]
+    RuRU,
+    #[serde(rename = "uk-UA")]
+    UkUA,
 }
 
 impl Language {
     /// 把系统 locale（如 `zh_CN.UTF-8` / `en-US` / `ja-JP`）映射到支持的语言；
-    /// 任何 zh-* 都归到 zh-CN，其余一律 en-US。
+    /// 中文、俄文和乌克兰文映射到各自支持的语言，其余回落到 en-US。
     pub fn from_system_locale(tag: &str) -> Self {
         let lower = tag.to_ascii_lowercase();
-        if lower.starts_with("zh") {
-            Self::ZhCN
-        } else {
-            Self::EnUS
+        match lower.split(['-', '_', '.', '@']).next() {
+            Some("zh") => Self::ZhCN,
+            Some("ru") => Self::RuRU,
+            Some("uk") => Self::UkUA,
+            _ => Self::EnUS,
         }
     }
 }
@@ -309,10 +314,33 @@ fn default_excluded_app_ids() -> Vec<String> {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn supported_system_locales_select_their_language() {
+        for locale in ["ru", "ru-RU", "RU_ru.UTF-8", "ru-KZ"] {
+            assert_eq!(Language::from_system_locale(locale), Language::RuRU);
+        }
+        for locale in ["uk", "uk-UA", "UK_ua.UTF-8"] {
+            assert_eq!(Language::from_system_locale(locale), Language::UkUA);
+        }
+        assert_eq!(Language::from_system_locale("zh-Hant"), Language::ZhCN);
+        assert_eq!(Language::from_system_locale("fr-FR"), Language::EnUS);
+    }
+
+    #[test]
+    fn languages_round_trip_in_appearance_settings() {
+        for (tag, language) in [("ru-RU", Language::RuRU), ("uk-UA", Language::UkUA)] {
+            let appearance: Appearance =
+                serde_json::from_value(serde_json::json!({ "language": tag })).unwrap();
+            assert_eq!(appearance.language, language);
+            assert_eq!(serde_json::to_value(appearance).unwrap()["language"], tag);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn macos_defaults_keep_sensitive_system_apps_excluded() {
         let ids = default_excluded_app_ids();

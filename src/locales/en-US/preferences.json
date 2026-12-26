@@ -199,6 +199,8 @@
           "description": "Switch the EcoPaste interface language.",
           "options": {
             "en-US": "English",
+            "ru-RU": "Русский",
+            "uk-UA": "Українська",
             "zh-CN": "简体中文"
           },
           "title": "Language"

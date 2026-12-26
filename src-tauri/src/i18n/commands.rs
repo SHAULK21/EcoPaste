@@ -7,5 +7,7 @@ pub fn label(lang: Language, key: Key) -> &'static str {
     match lang {
         Language::ZhCN => crate::i18n::zh_cn::commands::label(key),
         Language::EnUS => crate::i18n::en_us::commands::label(key),
+        Language::RuRU => crate::i18n::ru_ru::commands::label(key),
+        Language::UkUA => crate::i18n::uk_ua::commands::label(key),
     }
 }

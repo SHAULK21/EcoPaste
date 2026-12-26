@@ -3,6 +3,8 @@ import { useEventListener, useMount } from "ahooks";
 import type { ConfigProviderProps } from "antd";
 import { App as AntdApp, ConfigProvider } from "antd";
 import enUS from "antd/locale/en_US";
+import ruRU from "antd/locale/ru_RU";
+import ukUA from "antd/locale/uk_UA";
 import zhCN from "antd/locale/zh_CN";
 import type { FC } from "react";
 import { use, useEffect } from "react";
@@ -28,6 +30,8 @@ const ANTD_MODAL_CONFIG = {
  */
 const resolveAntdLocale = (language: Language) => {
   if (language === "en-US") return enUS;
+  if (language === "ru-RU") return ruRU;
+  if (language === "uk-UA") return ukUA;
 
   return zhCN;
 };
