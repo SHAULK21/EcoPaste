@@ -18,7 +18,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use chrono::{DateTime, Utc};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Sqlite, SqlitePool};
 use tauri::{AppHandle, Emitter, Manager};
 use tempfile::{NamedTempFile, TempDir};
@@ -1193,7 +1193,6 @@ async fn open_backup_db(path: &Path) -> Result<SqlitePool> {
     let options = SqliteConnectOptions::new()
         .filename(path)
         .read_only(true)
-        .journal_mode(SqliteJournalMode::Wal)
         .foreign_keys(true);
 
     Ok(SqlitePoolOptions::new()
