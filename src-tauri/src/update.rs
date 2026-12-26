@@ -3,6 +3,7 @@ use std::{sync::Mutex, time::Duration};
 use anyhow::Context;
 use chrono::{DateTime, Utc};
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update as TauriUpdate, UpdaterExt};
 use url::Url;
 
@@ -154,8 +155,26 @@ pub async fn status(app: &AppHandle) -> AppUpdateStatus {
         .snapshot(app.package_info().version.to_string())
 }
 
+fn is_fork_build(app: &AppHandle) -> bool {
+    app.config().identifier == "io.github.shaulk21.ecopaste-rust"
+}
+
+pub fn open_updates(app: &AppHandle) -> Result<()> {
+    if is_fork_build(app) {
+        app.opener()
+            .open_url(
+                "https://github.com/SHAULK21/EcoPaste/releases",
+                None::<&str>,
+            )
+            .context("open fork releases")?;
+        return Ok(());
+    }
+
+    crate::window::show_window(app, crate::window::UPDATE_WINDOW_LABEL)
+}
+
 pub async fn check(app: &AppHandle, mode: CheckMode) -> Result<AppUpdateStatus> {
-    if matches!(mode, CheckMode::Auto) && !should_auto_check(app) {
+    if is_fork_build(app) || (matches!(mode, CheckMode::Auto) && !should_auto_check(app)) {
         return Ok(status(app).await);
     }
 
@@ -262,6 +281,9 @@ pub fn skip(app: &AppHandle, version: String) -> Result<AppUpdateStatus> {
 }
 
 pub fn schedule_auto_check(app: &AppHandle) {
+    if is_fork_build(app) {
+        return;
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(AUTO_CHECK_INITIAL_DELAY_SECONDS)).await;

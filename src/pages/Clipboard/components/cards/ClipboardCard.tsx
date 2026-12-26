@@ -17,13 +17,7 @@ import TextCard from "./TextCard";
 interface ClipboardCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
-  /**
-   * MOD 键按下时，URL / Email 文本以链接态展示。
-   */
   isLinkActive?: boolean;
-  /**
-   * 点击 URL / Email 文本时打开外部链接。
-   */
   onOpenLink?: () => void;
   onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerLeave?: () => void;
@@ -39,12 +33,6 @@ interface ClipboardCardProps {
   rootRef?: Ref<HTMLDivElement>;
 }
 
-/**
- * 按 `kind` 分发到具体卡片组件，统一外层 padding / 时间戳 / 来源应用图标。
- * `isSelected` 为 true 时高亮背景与边框；指针事件由列表注入用于 hover preview；
- * 右键根节点弹出 Rust 端原生菜单（避免 tauri-apps/tauri#9470 的 muda use-after-free），
- * 点击菜单项后由列表层订阅 `clipboard://menu-action` 派发到实际处理逻辑。
- */
 const ClipboardCard: FC<ClipboardCardProps> = (props) => {
   const {
     item,
@@ -176,9 +164,6 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
   );
 };
 
-/**
- * 渲染卡片右下角的状态水印；仅表达状态，不参与交互。
- */
 function renderStatusIndicators(isPinned: boolean, isSensitive: boolean) {
   return (
     <div className="pointer-events-none absolute right-2 bottom-2 flex items-end gap-1 text-ant-quaternary">

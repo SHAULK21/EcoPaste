@@ -4,6 +4,7 @@ name: Release CI
   push:
     tags:
       - "v*"
+      - "!v*-rust.*"
   workflow_dispatch:
     inputs:
       tag_name:
@@ -32,7 +33,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Create draft release from changelogs
+      - name: Create draft release from the changelog
         id: release
         shell: bash
         env:
@@ -63,10 +64,6 @@ jobs:
             echo "::error::CHANGELOG.md is required. Run release-it before pushing the release tag."
             exit 1
           fi
-          if [[ ! -f CHANGELOG.zh-CN.md ]]; then
-            echo "::error::CHANGELOG.zh-CN.md is required. Run release-it before pushing the release tag."
-            exit 1
-          fi
 
           version="${tag_name#v}"
           extract_changelog_section() {
@@ -95,23 +92,13 @@ jobs:
             ' "${file}" | sed '/./,$!d' > "${output}"
           }
 
-          extract_changelog_section CHANGELOG.md release-body-en.md
-          extract_changelog_section CHANGELOG.zh-CN.md release-body-zh.md
+          extract_changelog_section CHANGELOG.md release-body.md
 
-          if [[ ! -s release-body-en.md ]]; then
+          if [[ ! -s release-body.md ]]; then
             echo "::error::CHANGELOG.md does not contain a release section for ${version}."
             exit 1
           fi
-          if [[ ! -s release-body-zh.md ]]; then
-            echo "::error::CHANGELOG.zh-CN.md does not contain a release section for ${version}."
-            exit 1
-          fi
 
-          {
-            cat release-body-en.md
-            printf '\n\n<hr>\n\n'
-            cat release-body-zh.md
-          } > release-body.md
 
           prerelease=false
           if [[ "${version}" == *-* ]]; then
@@ -231,23 +218,13 @@ jobs:
             ' "${file}" | sed '/./,$!d' > "${output}"
           }
 
-          extract_changelog_section CHANGELOG.md release-body-en.md
-          extract_changelog_section CHANGELOG.zh-CN.md release-body-zh.md
+          extract_changelog_section CHANGELOG.md release-body.md
 
-          if [[ ! -s release-body-en.md ]]; then
+          if [[ ! -s release-body.md ]]; then
             echo "::error::CHANGELOG.md does not contain a release section for ${version}."
             exit 1
           fi
-          if [[ ! -s release-body-zh.md ]]; then
-            echo "::error::CHANGELOG.zh-CN.md does not contain a release section for ${version}."
-            exit 1
-          fi
 
-          {
-            cat release-body-en.md
-            printf '\n\n<hr>\n\n'
-            cat release-body-zh.md
-          } > release-body.md
 
           delimiter="CHANGELOG_BODY_${RANDOM}_${RANDOM}"
           {

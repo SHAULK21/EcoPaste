@@ -29,9 +29,6 @@ export interface UseClipboardPreviewControllerOptions {
   onHoverSelect: (id: string) => void;
 }
 
-/**
- * 判断 Space 键，兼容旧版 WebKit 的 Spacebar 命名。
- */
 export function isSpaceKey(event: KeyboardEvent) {
   return (
     event.key === " " ||
@@ -41,9 +38,6 @@ export function isSpaceKey(event: KeyboardEvent) {
   );
 }
 
-/**
- * 清理 hover 延迟任务。
- */
 export function clearHoverTimer(timerRef: { current: number | null }) {
   if (timerRef.current === null) return;
 
@@ -51,9 +45,6 @@ export function clearHoverTimer(timerRef: { current: number | null }) {
   timerRef.current = null;
 }
 
-/**
- * 非关键路径关闭预览，失败只写日志。
- */
 export async function closeClipboardPreviewSilently(reason: string) {
   try {
     await closeClipboardPreview();

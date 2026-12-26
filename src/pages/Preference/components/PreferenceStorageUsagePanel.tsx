@@ -15,9 +15,6 @@ interface PreferenceStorageUsagePanelProps {
   storageUsage: StorageUsage | null;
 }
 
-/**
- * 侧栏里的本地存储摘要，展示当前环境数据目录的递归占用。
- */
 const PreferenceStorageUsagePanel: FC<PreferenceStorageUsagePanelProps> = (
   props,
 ) => {

@@ -10,9 +10,6 @@ interface SegmentedSelectControlProps extends ControlProps {
   value: string;
 }
 
-/**
- * 即时保存短选项模式设置，视觉统一为 Select。
- */
 export const SegmentedSelectControl: FC<SegmentedSelectControlProps> = (
   props,
 ) => {
@@ -44,9 +41,6 @@ interface SelectControlProps extends ControlProps {
   value?: SettingValue;
 }
 
-/**
- * 即时保存长选项或多选设置。
- */
 export const SelectControl: FC<SelectControlProps> = (props) => {
   const { t } = useTranslation("preferences");
   const { disabled, onChange, setting, value } = props;

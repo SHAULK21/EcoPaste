@@ -41,9 +41,6 @@ const FILES_VIRTUOSO_COMPONENTS = {
   Header: PreviewFilesPadding,
 };
 
-/**
- * Content Viewer 顶部元信息区。
- */
 export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation(["preview", "clipboard"]);
@@ -68,9 +65,6 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   );
 };
 
-/**
- * 按 payload kind 分发到基础 viewer。
- */
 export const PreviewContent: FC<PreviewContentProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation("preview");
@@ -93,9 +87,6 @@ export const PreviewContent: FC<PreviewContentProps> = (props) => {
   return <TextViewer payload={payload} />;
 };
 
-/**
- * 文本预览：所有文本族内容都按纯文本虚拟行展示，避免长 HTML / RTF 构造大 DOM。
- */
 const TextViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation("preview");
@@ -146,9 +137,6 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
   }
 };
 
-/**
- * 图片预览：使用原图路径渲染，缺失时降级为空状态。
- */
 const ImageViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation("preview");
@@ -180,9 +168,6 @@ const ImageViewer: FC<PayloadViewerProps> = (props) => {
   );
 };
 
-/**
- * 文件预览：虚拟列表展示路径、文件名、存在状态与基础大小。
- */
 const FilesViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation("preview");
@@ -248,23 +233,14 @@ const FilesViewer: FC<PayloadViewerProps> = (props) => {
   }
 };
 
-/**
- * 虚拟文本列表上下留白。
- */
 function PreviewTextPadding() {
   return <div className="h-4" />;
 }
 
-/**
- * 虚拟文件列表顶部留白。
- */
 function PreviewFilesPadding() {
   return <div className="h-2" />;
 }
 
-/**
- * 文件 viewer 的单行展示。
- */
 const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
   const { file } = props;
   const { t } = useTranslation("preview");
@@ -306,9 +282,6 @@ const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
   );
 };
 
-/**
- * 将长文本拆成虚拟行，超长单行按固定字符数软切块。
- */
 function buildTextPreviewRows(text: string) {
   const rows: string[] = [];
 
@@ -330,9 +303,6 @@ function buildTextPreviewRows(text: string) {
   return rows;
 }
 
-/**
- * 生成 Content Viewer 标题。
- */
 function previewTitle(
   t: TFunction<"preview">,
   payload: ClipboardPreviewPayload,
@@ -348,9 +318,6 @@ function previewTitle(
   return t("title.text");
 }
 
-/**
- * 生成 Content Viewer 元信息。
- */
 function previewMeta(
   t: TFunction<"preview">,
   payload: ClipboardPreviewPayload,
@@ -374,9 +341,6 @@ function previewMeta(
   });
 }
 
-/**
- * 格式化字节大小为紧凑文本。
- */
 function formatBytes(value: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let size = value;

@@ -10,9 +10,6 @@ import { log } from "@/utils/log";
 import { readCachedPayload, writeCachedPayload } from "./cache";
 import { PREVIEW_EXIT_ANIMATION_MS } from "./constants";
 
-/**
- * 保留退出动画期间的最后一帧 preview state，动画结束后再清空渲染树。
- */
 export function usePreviewRenderState(
   previewState: ClipboardPreviewState | null,
 ) {
@@ -48,9 +45,6 @@ export function usePreviewRenderState(
   return renderState;
 }
 
-/**
- * 按预览状态加载 payload，并用 LRU cache 复用最近内容。
- */
 export function usePreviewPayload(
   previewState: ClipboardPreviewState | null,
   resetToken = 0,
@@ -61,8 +55,7 @@ export function usePreviewPayload(
   const cacheRef = useRef(new Map<string, ClipboardPreviewPayload>());
   const { clipboard } = useSnapshot(settingsState);
   const redactSecrets = clipboard.sensitive.redactSecrets;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resetToken 是销毁前清缓存的纯触发器。
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The reset token invalidates the current preview cache.
   useEffect(() => {
     cacheRef.current.clear();
     latestRequestIdRef.current += 1;
