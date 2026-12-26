@@ -1,7 +1,5 @@
 # Contributing to EcoPaste
 
-English | [简体中文](./CONTRIBUTING.zh-CN.md)
-
 Thank you for helping improve EcoPaste. This guide covers the project scope,
 development setup, architecture boundaries, quality checks, and contribution
 expectations for code and documentation changes.
@@ -135,7 +133,7 @@ src/
   components/    # shared React components
   constants/     # mirrored cross-layer constants
   hooks/         # shared hooks
-  locales/       # zh-CN and en-US translations
+  locales/       # English, Russian, and Ukrainian translations
   pages/         # Clipboard, Preference, Preview, ContextMenu
   stores/        # Valtio UI state and settings mirrors
   types/         # TypeScript contract mirrors
@@ -152,7 +150,7 @@ src/
   names, event names, channels, or storage keys are reused across layers.
 - Add migrations for released schema changes. Do not edit released migrations in
   place.
-- Update both `zh-CN` and `en-US` locale resources for user-facing frontend
+- Update all supported locale resources for user-facing frontend
   text.
 - Use Rust-side `i18n/` for short user-visible native strings such as tray
   labels, native menus, and command-returned toast text.

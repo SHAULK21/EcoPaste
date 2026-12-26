@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0-rust.2
+
+- Keep English, Russian, and Ukrainian in the interface.
+- Migrate legacy Chinese language selections to English.
+- Publish the updated Windows x64 installer for the Rust fork.
+
 ## [1.1.0](https://github.com/EcoPasteHub/EcoPaste/compare/v1.0.0...v1.1.0) (2026-07-22)
 
 ### ✨ Features

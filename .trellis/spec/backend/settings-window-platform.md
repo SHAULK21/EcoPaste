@@ -150,8 +150,8 @@ and preview payloads. Treat it as a cross-layer contract change.
 
 - User-visible copy should say clipboard window, not main window.
 - User-visible names for concrete window entities should include the window
-  suffix, for example `剪贴板窗口` / `Clipboard Window` and
-  `偏好设置窗口` / `Preferences Window`.
+  suffix, for example `Clipboard Window` and
+  `Preferences Window`.
 - Do not use raw `"clipboard"` in React components; compare with
   `WINDOW_LABEL.CLIPBOARD`.
 - Keep platform terms such as Rust `main()`, `run_on_main_thread`, and Cocoa

@@ -66,9 +66,6 @@ fn apply_follow(
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(())
 }
-
-/// 将窗口居中到当前光标所在显示器。
-/// 用于存档位置已失效（显示器被拔出）时的 fallback。
 pub(super) fn center_on_cursor_monitor(window: &WebviewWindow) -> Result<()> {
     let Some((monitor, _)) = monitor_from_cursor(window)? else {
         return Ok(());

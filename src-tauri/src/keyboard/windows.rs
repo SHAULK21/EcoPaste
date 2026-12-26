@@ -64,8 +64,6 @@ fn key_name(vk: u32) -> Option<String> {
 pub fn enable_navigation_keys(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     NAV_ENABLED.store(true, Ordering::Relaxed);
-
-    // 已有钩子线程时不再起新线程；NAV_ENABLED 的恢复就够了。
     if HOOK_THREAD_ID
         .lock()
         .expect("hook thread id poisoned")
@@ -84,7 +82,6 @@ pub fn enable_navigation_keys(app: &AppHandle) {
         *HOOK_THREAD_ID.lock().expect("hook thread id poisoned") = Some(GetCurrentThreadId());
 
         let mut msg: MSG = std::mem::zeroed();
-        // GetMessageW 收到 WM_QUIT 返回 0 → 消息泵自然退出。
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
 
         UnhookWindowsHookEx(hook);
@@ -98,9 +95,6 @@ pub fn enable_navigation_keys(app: &AppHandle) {
 
 pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
-
-    // 隐藏窗口时主动通知前端 Ctrl 已松开：隐藏后钩子线程随即退出，
-    // 此后真实的 Ctrl keyup 不会再被捕获，否则前端会残留"Ctrl 按下"状态。
     if let Some(app) = APP_HANDLE.get() {
         if let Err(err) = app.emit(
             NAV_EVENT,
