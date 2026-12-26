@@ -24,7 +24,7 @@ use crate::db::models::{
     ClipboardItemQuery, ClipboardKind, ClipboardSubKind, FileEntry, Platform,
 };
 use crate::db::DatabaseState;
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, SourceAppRule};
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
 /// 与前端 `src/constants/events.ts` 的 `TAURI_EVENT.CLIPBOARD_UPDATED` 一一对应。
@@ -86,16 +86,25 @@ pub async fn read_clipboard(
     // 命中我们自己也无害（apps 表只是多记一条「EcoPaste」）。
     let (item_opt, source) = {
         let source = detect_frontmost();
-        let reader = ClipboardReader::new()?;
         let settings = app.state::<SettingsStore>().snapshot();
+        let app_id = source.as_ref().map(|source| source.id.as_str());
+        let filters = &settings.clipboard.filters;
+        if filters.applies(app_id, SourceAppRule::BlockCapture) {
+            return Ok(None);
+        }
+        let mut sensitive = settings.clipboard.sensitive;
+        sensitive.collect_secrets &= !filters.applies(app_id, SourceAppRule::SkipSensitive);
+        let copy_plain = settings.clipboard.content.copy_plain
+            || filters.applies(app_id, SourceAppRule::CopyPlain);
+        let reader = ClipboardReader::new()?;
         let payload = reader.read_with_capture(&settings.clipboard.capture)?;
         let item = match payload {
             Some(payload) => build_item_with_settings(
                 &store,
                 &payload,
                 &settings.clipboard.capture,
-                &settings.clipboard.sensitive,
-                settings.clipboard.content.copy_plain,
+                &sensitive,
+                copy_plain,
             )?,
             None => None,
         };
@@ -413,10 +422,22 @@ pub async fn paste_clipboard_item(
         .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
 
     let settings = app.state::<SettingsStore>().snapshot();
+    let target_plain = if settings.clipboard.filters.app_rules.is_empty() {
+        false
+    } else {
+        #[cfg(target_os = "windows")]
+        let app_id = window::windows::clipboard_target_app_id(&app);
+        #[cfg(not(target_os = "windows"))]
+        let app_id = crate::clipboard::frontmost_app_id();
+        settings
+            .clipboard
+            .filters
+            .applies(app_id.as_deref(), SourceAppRule::PastePlain)
+    };
     let write_plain = should_write_plain_for_paste(
         plain,
         item.kind,
-        settings.clipboard.content.paste_plain,
+        settings.clipboard.content.paste_plain || target_plain,
         settings.clipboard.content.paste_files_as_path,
     );
 

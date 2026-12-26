@@ -29,7 +29,7 @@ use super::storage::ImageStore;
 use crate::db::apps::upsert_app;
 use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem};
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, SourceAppRule};
 
 /// 剪贴板更新事件名。前端监听此事件后增量刷新 / 重新拉取列表。
 pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
@@ -270,31 +270,20 @@ impl ClipboardHandler for ClipboardChangeHandler {
         // 而 read_all 期间用户可能已经切走前台。
         let source = source::detect_frontmost();
 
-        // 用户在偏好里勾选了「过滤此应用」时，本次复制整条直接丢弃——不读取、不入库、不 emit。
-        // 提前到读 payload 前判定，省掉无效的 OS 调用 + 图片解码开销。
-        if let Some(src) = &source {
-            let excluded = self
-                .app
-                .try_state::<SettingsStore>()
-                .map(|s| {
-                    s.snapshot()
-                        .clipboard
-                        .filters
-                        .excluded_app_ids
-                        .iter()
-                        .any(|id| id == &src.id)
-                })
-                .unwrap_or(false);
-            if excluded {
-                return;
-            }
-        }
-
         let settings = self
             .app
             .try_state::<SettingsStore>()
             .map(|s| s.snapshot())
             .unwrap_or_default();
+        let app_id = source.as_ref().map(|source| source.id.as_str());
+        let filters = &settings.clipboard.filters;
+        if filters.applies(app_id, SourceAppRule::BlockCapture) {
+            return;
+        }
+        let mut sensitive = settings.clipboard.sensitive;
+        sensitive.collect_secrets &= !filters.applies(app_id, SourceAppRule::SkipSensitive);
+        let copy_plain = settings.clipboard.content.copy_plain
+            || filters.applies(app_id, SourceAppRule::CopyPlain);
 
         // 同步读取 + 转换（含图片落盘）：拿到 content_hash 才能判定是否为自身写回。
         let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
@@ -312,8 +301,8 @@ impl ClipboardHandler for ClipboardChangeHandler {
             &self.store,
             &payload,
             &settings.clipboard.capture,
-            &settings.clipboard.sensitive,
-            settings.clipboard.content.copy_plain,
+            &sensitive,
+            copy_plain,
         ) {
             Ok(Some(item)) => item,
             Ok(None) => return,

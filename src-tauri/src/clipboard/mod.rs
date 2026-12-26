@@ -29,7 +29,9 @@ pub use ingest::build_item_with_settings;
 pub use payload::{ClipboardPayload, ImagePayload, TextPayload};
 pub use read::ClipboardReader;
 pub use sound::play_copy_sound;
-pub use source::detect_frontmost;
+#[cfg(target_os = "windows")]
+pub use source::window_app_id;
+pub use source::{detect_frontmost, frontmost_app_id};
 pub use storage::ImageStore;
 pub use watcher::{init, materialize_source, persist_and_notify, WatcherPause};
 pub use write::write_to_clipboard;

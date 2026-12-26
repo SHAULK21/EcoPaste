@@ -118,6 +118,13 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         if !win_down {
             return CallNextHookEx(null_mut(), code, wparam, lparam);
         }
+        if !V_CONSUMED.load(Ordering::Relaxed)
+            && APP_HANDLE
+                .get()
+                .is_some_and(super::blocks_clipboard_shortcut)
+        {
+            return CallNextHookEx(null_mut(), code, wparam, lparam);
+        }
 
         // 按住 V 会持续触发 WM_KEYDOWN；swap 把首次按下与自动重复区分开，
         // 只在首次 toggle，避免连续开合。重复期间仍吞键。

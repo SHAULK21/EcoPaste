@@ -12,6 +12,21 @@ use crate::{keyboard, mouse};
 
 static PRE_EDIT_FOREGROUND_HWND: Mutex<Option<isize>> = Mutex::new(None);
 
+pub fn clipboard_target_app_id(app: &AppHandle) -> Option<String> {
+    let foreground = unsafe { GetForegroundWindow() };
+    if get_window(app, CLIPBOARD_WINDOW_LABEL)
+        .ok()
+        .and_then(|window| window.hwnd().ok())
+        .is_some_and(|window| window.0 as isize == foreground.0)
+    {
+        return PRE_EDIT_FOREGROUND_HWND
+            .lock()
+            .expect("pre edit foreground hwnd poisoned")
+            .and_then(crate::clipboard::window_app_id);
+    }
+    crate::clipboard::window_app_id(foreground.0)
+}
+
 pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     let window = get_window(app_handle, label)?;
     if label == CLIPBOARD_WINDOW_LABEL {

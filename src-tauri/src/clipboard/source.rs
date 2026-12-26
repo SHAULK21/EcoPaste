@@ -36,6 +36,26 @@ pub fn detect_frontmost() -> Option<FrontmostApp> {
     }
 }
 
+pub fn frontmost_app_id() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::frontmost_id()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::foreground_exe_path()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn window_app_id(window: isize) -> Option<String> {
+    windows::window_exe_path(window as _)
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{FrontmostApp, Platform};
@@ -47,6 +67,15 @@ mod macos {
     use objc2::rc::{autoreleasepool, Retained};
     use objc2_app_kit::{NSRunningApplication, NSWorkspace};
     use objc2_foundation::{NSString, NSURL};
+
+    pub(super) fn frontmost_id() -> Option<String> {
+        autoreleasepool(|_| {
+            NSWorkspace::sharedWorkspace()
+                .frontmostApplication()?
+                .bundleIdentifier()
+                .map(|id| id.to_string())
+        })
+    }
 
     pub(super) fn detect() -> Option<FrontmostApp> {
         autoreleasepool(|_| {
@@ -98,7 +127,7 @@ mod windows {
     use winapi::um::winuser::{GetForegroundWindow, GetWindowThreadProcessId};
 
     pub(super) fn detect() -> Option<FrontmostApp> {
-        let exe_path = unsafe { foreground_exe_path() }?;
+        let exe_path = foreground_exe_path()?;
         // 自身写回事件依赖 WritebackGuard 的 content_hash 判定，这里不过滤自身——
         // 与 macOS 行为一致：哪怕拿到的是 EcoPaste 自己，guard 也会在下游 short-circuit。
         let name = Path::new(&exe_path)
@@ -116,26 +145,29 @@ mod windows {
         })
     }
 
-    unsafe fn foreground_exe_path() -> Option<String> {
-        let hwnd: HWND = GetForegroundWindow();
+    pub(super) fn foreground_exe_path() -> Option<String> {
+        window_exe_path(unsafe { GetForegroundWindow() })
+    }
+
+    pub(super) fn window_exe_path(hwnd: HWND) -> Option<String> {
         if hwnd.is_null() {
             return None;
         }
         let mut pid: DWORD = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
         if pid == 0 {
             return None;
         }
         // PROCESS_QUERY_LIMITED_INFORMATION 足够 QueryFullProcessImageNameW，且不需要管理员权限。
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) };
         if handle.is_null() {
             return None;
         }
 
         let mut buf = [0u16; 1024];
         let mut size: DWORD = buf.len() as DWORD;
-        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size);
-        CloseHandle(handle);
+        let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size) };
+        unsafe { CloseHandle(handle) };
 
         if ok == 0 || size == 0 {
             return None;

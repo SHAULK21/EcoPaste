@@ -16,6 +16,7 @@ import type {
 import { translatePreferenceSection } from "../utils/preferenceI18n";
 import PreferenceCountTag from "./PreferenceCountTag";
 import PreferenceSettingRow from "./PreferenceSettingRow";
+import SourceAppRules from "./SourceAppRules";
 import SourceAppsTransfer from "./SourceAppsTransfer";
 
 interface PreferenceSectionProps {
@@ -69,6 +70,7 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
           ease: "easeOut",
         }}
       >
+        <SourceAppRules filters={settings.clipboard.filters} />
         <SourceAppsTransfer
           excludedAppsSetting={sourceAppsSettings.excludedApps}
           onChange={onChange}

@@ -2,6 +2,8 @@
 //!
 //! 每个字段都 `#[serde(default)]`，缺字段时回落到 `Default`，这样新增字段不破坏旧配置文件。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::db::models::ClipboardItemSort;
@@ -281,13 +283,38 @@ impl Default for Sensitive {
 #[serde(default, rename_all = "camelCase")]
 pub struct Filters {
     pub excluded_app_ids: Vec<String>,
+    pub app_rules: BTreeMap<String, Vec<SourceAppRule>>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SourceAppRule {
+    BlockCapture,
+    CopyPlain,
+    PastePlain,
+    SkipSensitive,
+    BlockWake,
 }
 
 impl Default for Filters {
     fn default() -> Self {
         Self {
             excluded_app_ids: default_excluded_app_ids(),
+            app_rules: BTreeMap::new(),
         }
+    }
+}
+
+impl Filters {
+    pub fn applies(&self, app_id: Option<&str>, rule: SourceAppRule) -> bool {
+        let Some(app_id) = app_id else {
+            return false;
+        };
+        self.app_rules
+            .get(app_id)
+            .is_some_and(|rules| rules.contains(&rule))
+            || (rule == SourceAppRule::BlockCapture
+                && self.excluded_app_ids.iter().any(|id| id == app_id))
     }
 }
 
@@ -338,6 +365,41 @@ mod tests {
             assert_eq!(appearance.language, language);
             assert_eq!(serde_json::to_value(appearance).unwrap()["language"], tag);
         }
+    }
+
+    #[test]
+    fn source_app_rules_preserve_old_exclusions_and_can_be_combined() {
+        let mut filters: Filters = serde_json::from_value(serde_json::json!({
+            "excludedAppIds": ["legacy-app"]
+        }))
+        .unwrap();
+        assert!(filters.applies(Some("legacy-app"), SourceAppRule::BlockCapture));
+        assert!(!filters.applies(Some("legacy-app"), SourceAppRule::PastePlain));
+        assert!(!filters.applies(None, SourceAppRule::BlockCapture));
+
+        filters.app_rules.insert(
+            "editor".into(),
+            vec![
+                SourceAppRule::CopyPlain,
+                SourceAppRule::PastePlain,
+                SourceAppRule::SkipSensitive,
+                SourceAppRule::BlockWake,
+            ],
+        );
+        for rule in [
+            SourceAppRule::CopyPlain,
+            SourceAppRule::PastePlain,
+            SourceAppRule::SkipSensitive,
+            SourceAppRule::BlockWake,
+        ] {
+            assert!(filters.applies(Some("editor"), rule));
+            assert!(!filters.applies(Some("other"), rule));
+        }
+        assert!(!filters.applies(Some("editor"), SourceAppRule::BlockCapture));
+        assert_eq!(
+            serde_json::from_value::<Filters>(serde_json::to_value(&filters).unwrap()).unwrap(),
+            filters
+        );
     }
 
     #[cfg(target_os = "macos")]

@@ -167,8 +167,16 @@ export interface Feedback {
 }
 
 export interface Filters {
+  appRules: Record<string, SourceAppRule[]>;
   excludedAppIds: string[];
 }
+
+export type SourceAppRule =
+  | "blockCapture"
+  | "copyPlain"
+  | "pastePlain"
+  | "skipSensitive"
+  | "blockWake";
 
 export interface OnboardingLegacyImport {
   checked: boolean;

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
 use crate::core::{AppError, Result};
-use crate::settings::{SettingsStore, Shortcuts};
+use crate::settings::{SettingsStore, Shortcuts, SourceAppRule};
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL, PREFERENCE_WINDOW_LABEL};
 
 #[cfg(target_os = "windows")]
@@ -246,6 +246,9 @@ fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
     if !matches!(event.state(), ShortcutState::Pressed) {
         return;
     }
+    if action == "open_clipboard" && blocks_clipboard_shortcut(app) {
+        return;
+    }
     let label = match action {
         "open_clipboard" => CLIPBOARD_WINDOW_LABEL,
         "open_preference" => PREFERENCE_WINDOW_LABEL,
@@ -254,4 +257,18 @@ fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
     if let Err(err) = window::toggle_window(app, label) {
         log::warn!("toggle window via shortcut {action} failed: {err}");
     }
+}
+
+fn blocks_clipboard_shortcut(app: &AppHandle) -> bool {
+    let settings = app.state::<SettingsStore>().snapshot();
+    let filters = &settings.clipboard.filters;
+    if !filters
+        .app_rules
+        .values()
+        .any(|rules| rules.contains(&SourceAppRule::BlockWake))
+    {
+        return false;
+    }
+    let app_id = crate::clipboard::frontmost_app_id();
+    filters.applies(app_id.as_deref(), SourceAppRule::BlockWake)
 }

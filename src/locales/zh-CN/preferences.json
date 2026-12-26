@@ -545,6 +545,16 @@
         }
       },
       "source": {
+        "appRules": {
+          "blockCapture": "不采集",
+          "blockWake": "禁用剪贴板窗口快捷键",
+          "chooseApp": "选择应用",
+          "copyPlain": "以纯文本采集",
+          "excluded": "此应用已在列表中设为忽略采集。",
+          "pastePlain": "以纯文本粘贴",
+          "skipSensitive": "跳过敏感内容",
+          "title": "应用专属规则"
+        },
         "appTransfer": {
           "addApp": "添加应用",
           "allTitle": "可忽略的应用",

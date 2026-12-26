@@ -545,6 +545,16 @@
         }
       },
       "source": {
+        "appRules": {
+          "blockCapture": "Don't capture",
+          "blockWake": "Disable the clipboard window shortcut",
+          "chooseApp": "Choose an app",
+          "copyPlain": "Capture text without formatting",
+          "excluded": "This app is already excluded from capture in the list.",
+          "pastePlain": "Paste text without formatting",
+          "skipSensitive": "Skip sensitive content",
+          "title": "App-specific rules"
+        },
         "appTransfer": {
           "addApp": "Add App",
           "allTitle": "Available Apps",
