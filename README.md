@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./public/logo.png" alt="EcoPaste" width="96" height="96" />
 
-# EcoPaste
+# EcoPaste Rust
 
 **A local-first clipboard manager for macOS and Windows.**
 
@@ -16,13 +16,13 @@
 
 ## About
 
-EcoPaste is an open-source desktop clipboard manager built with a Rust-first Tauri architecture: durable behavior lives in Rust, while the React frontend focuses on rendering and interaction.
+This fork builds EcoPaste with a [Rust and Tauri backend](./src-tauri/Cargo.toml) and a [TypeScript and React interface](./src). Its GitHub releases are built from this Rust implementation.
 
 The app is designed to be fast, lightweight, and maintainable, with local storage, SQLite search, native shortcuts, tray integration, backup support, and a focused cross-platform surface for macOS and Windows.
 
 ## Download
 
-[Windows installer for the Rust fork](https://github.com/SHAULK21/EcoPaste/releases/latest). The interface is available in English, Russian, and Ukrainian.
+[Download the Windows x64 installer](https://github.com/SHAULK21/EcoPaste/releases/latest). The interface is available in English, Russian, and Ukrainian.
 
 ## Features
 
